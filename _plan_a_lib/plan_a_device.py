@@ -1,4 +1,4 @@
-"""Plan A 所需的 adb、root、Frida 和 Google One 环境函数。"""
+"""Environment functions for Plan A: adb, root, Frida, and Google One."""
 
 import os
 import subprocess
@@ -36,7 +36,7 @@ def find_adb():
                 return candidate
             except Exception:
                 continue
-    sys.exit("找不到 adb，请安装 Android platform-tools 并加入 PATH")
+    sys.exit("Cannot find adb, install Android platform-tools and add it to PATH")
 
 
 def sh(*args, timeout=60, check=False):
@@ -72,12 +72,12 @@ def pick_device():
             output = sh("devices")
             lines = [line for line in output.splitlines()[1:] if "\tdevice" in line]
             if lines:
-                note("已连接模拟器 127.0.0.1:%s" % port)
+                note("Connected to emulator 127.0.0.1:%s" % port)
                 break
     if not lines:
-        sys.exit("没有检测到设备；请启动 MuMu 并开启 ADB 调试")
+        sys.exit("No device detected; start MuMu and enable ADB debugging")
     SERIAL = lines[0].split("\t")[0]
-    ok("设备已连接：%s" % SERIAL)
+    ok("Device connected: %s" % SERIAL)
 
 
 def ensure_root():
@@ -101,7 +101,7 @@ def ensure_root():
         except Exception:
             uid = ""
     if "uid=0" not in uid:
-        sys.exit("设备没有 root 权限；请在 MuMu 设置中开启 ROOT 并重启")
+        sys.exit("The device does not have root access; enable ROOT in MuMu Settings and restart")
 
 
 def kill_frida_processes():
@@ -124,14 +124,14 @@ def stop_frida_server():
 
 
 def ensure_frida_server(port=27042):
-    """用与主机完全一致的版本，并以常驻 ADB 会话保持服务存活。"""
+    """Use exactly the same version as the host and keep the service alive with a persistent ADB session. """
     global FRIDA_PROCESS
     stop_frida_server()
     try:
         import frida
         version = frida.__version__
     except Exception:
-        sys.exit("电脑没装 frida；请先执行 pip install -r requirements.txt")
+        sys.exit("frida is not installed on this computer; run pip install -r requirements.txt first")
     remote = "/data/local/tmp/frida-server-%s" % version
     if not sh("shell", "ls %s 2>/dev/null" % remote):
         abi = sh("shell", "getprop ro.product.cpu.abi") or "arm64-v8a"
@@ -145,7 +145,7 @@ def ensure_frida_server(port=27042):
             "https://github.com/frida/frida/releases/download/%s/"
             "frida-server-%s-android-%s.xz" % (version, version, arch)
         )
-        note("下载 %s" % url)
+        note("Downloading %s" % url)
         packed = Path(tempfile.gettempdir()) / "plan-a-frida-server.xz"
         raw = Path(tempfile.gettempdir()) / "plan-a-frida-server"
         with urllib.request.urlopen(url, timeout=120) as response, open(packed, "wb") as target:
@@ -162,13 +162,13 @@ def ensure_frida_server(port=27042):
     )
     for _ in range(30):
         if ":%d" % port in sh("shell", "ss -ltnp | grep %d" % port):
-            ok("frida-server %s 已监听 %d" % (version, port))
+            ok("frida-server %s is listening on %d" % (version, port))
             return
         if FRIDA_PROCESS.poll() is not None:
             break
         time.sleep(0.5)
     stop_frida_server()
-    sys.exit("frida-server 启动失败；请查看设备 root 和端口状态")
+    sys.exit("frida-server failed to start; check the device root and port state")
 
 
 def ensure_vending():
@@ -180,18 +180,18 @@ def ensure_vending():
         if sh("shell", "pidof %s" % VENDING):
             time.sleep(2)
             return
-    warn("Play 商店未启动；请手动打开 Play 商店后重试")
+    warn("Play Store is not running; open Play Store manually and retry")
 
 
 def ensure_network():
     proxy = sh("shell", "settings get global http_proxy")
     if proxy and proxy not in ("null", ":0"):
         sh("shell", "settings put global http_proxy :0")
-        warn("已清除设备代理（原为 %s）" % proxy)
+        warn("Cleared the device proxy (was %s)" % proxy)
     for package in ("com.github.metacubex.clash.meta", "com.github.kr328.clash"):
         if sh("shell", "pm list packages | grep -q %s && echo yes" % package):
             sh("shell", "am force-stop %s" % package)
-            warn("已临时关闭 %s" % package)
+            warn("Temporarily disabled %s" % package)
 
 
 def launch_app():

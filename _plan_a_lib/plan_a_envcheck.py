@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Plan A 环境自检与自动修复。
+"""Plan A environment check and automatic repair.
 
-由 01_环境自检与修复.bat 调用。检查项：
-  Python 版本、frida 16.x、adb、模拟器/真机连接、root、Play 商店、Google One、
-  本地 Billing 9.1.0 模块、frida-server（可选预下载）、工作目录写权限。
+Called by 00_Environment_Check_and_Fix.bat. Checks:
+  Python version, frida 16.x, adb, emulator/physical-device connection, root, Play Store, Google One,
+  local Billing 9.1.0 module, frida-server (optional pre-download), working-directory write permission.
 
-能自动修的会直接修：frida 版本不对就装 16.x（含清华镜像回退）、
-adb 找不到就按常见安装路径注册 ADB_PATH、设备没连上就自动 adb connect、
-frida-server 缺失就按设备 ABI 预下载并推送。
+Anything that can be fixed automatically is fixed directly: install frida 16.x if the version is wrong (with a Tsinghua mirror fallback),
+register ADB_PATH from a common installation path if adb cannot be found, run adb connect automatically if no device is connected,
+and pre-download and push frida-server for the device ABI if it is missing.
 
-用法：
-  python plan_a_envcheck.py            只检查
-  python plan_a_envcheck.py --fix      检查并自动修复
+Usage:
+  python plan_a_envcheck.py            Check only
+  python plan_a_envcheck.py --fix      Check and automatically repair
   python plan_a_envcheck.py --fix --prefetch-frida-server
 """
 
@@ -64,7 +64,7 @@ FAILS = []
 WARNS = []
 
 
-# --------------------------------------------------------------------------- 输出
+# --------------------------------------------------------------------------- Output
 
 def ok(msg):
     print("   [OK] %s" % msg, flush=True)
@@ -88,7 +88,7 @@ def head(msg):
     print("\n== %s ==" % msg, flush=True)
 
 
-# --------------------------------------------------------------------------- 工具
+# --------------------------------------------------------------------------- Tools
 
 def run(cmd, timeout=120):
     try:
@@ -99,9 +99,9 @@ def run(cmd, timeout=120):
             proc.stderr.decode("utf-8", "ignore").strip(),
         )
     except FileNotFoundError:
-        return 127, "", "命令不存在：%s" % cmd[0]
+        return 127, "", "Command does not exist: %s" % cmd[0]
     except subprocess.TimeoutExpired:
-        return 124, "", "命令超时：%s" % " ".join(cmd)
+        return 124, "", "Command timed out: %s" % " ".join(cmd)
     except Exception as exc:  # noqa: BLE001
         return 1, "", str(exc)
 
@@ -114,17 +114,17 @@ def sh(*args, timeout=60):
     return out if code == 0 else ""
 
 
-# --------------------------------------------------------------------------- 各项检查
+# --------------------------------------------------------------------------- Individual checks
 
 def check_python():
     head("Python")
     version = "%d.%d.%d" % sys.version_info[:3]
     if sys.version_info < (3, 9):
-        bad("Python %s 过低（需要 3.9+）：%s" % (version, sys.executable))
+        bad("Python %s is too low (3.9+ required): %s" % (version, sys.executable))
         return False
-    ok("Python %s（%s）" % (version, sys.executable))
+    ok("Python %s (%s)" % (version, sys.executable))
     if "WindowsApps" in sys.executable:
-        warn("当前用的是应用商店占位 Python，建议换成本机安装版；若 frida 装不上可改 PATH 顺序")
+        warn("The current Python is the Microsoft Store placeholder; install the local version instead. If frida installation fails, change the PATH order")
     return True
 
 
@@ -138,48 +138,48 @@ def frida_version():
 def install_frida():
     spec = FRIDA_SPEC
     variants = [
-        ([], "默认源"),
-        (["-i", "https://pypi.tuna.tsinghua.edu.cn/simple"], "清华镜像"),
-        (["-i", "https://mirrors.aliyun.com/pypi/simple/"], "阿里云镜像"),
+        ([], "default source"),
+        (["-i", "https://pypi.tuna.tsinghua.edu.cn/simple"], "Tsinghua mirror"),
+        (["-i", "https://mirrors.aliyun.com/pypi/simple/"], "Aliyun mirror"),
     ]
     for extra, label in variants:
-        note("pip install %s（%s）" % (spec, label))
+        note("pip install %s (%s)" % (spec, label))
         code, out, err = run(
             [sys.executable, "-m", "pip", "install", "--disable-pip-version-check"] + extra + [spec],
             timeout=1800,
         )
         if code == 0:
-            ok("frida 安装完成（%s）" % label)
+            ok("frida installation complete (%s)" % label)
             return True
         tail = (err or out).splitlines()[-3:]
-        warn("安装失败（%s）：%s" % (label, " / ".join(tail)))
+        warn("Installation failed (%s): %s" % (label, " / ".join(tail)))
     return False
 
 
 def check_frida(fix):
-    head("frida（电脑端）")
+    head("frida (host computer)")
     version = frida_version()
     if version and version.split(".")[0] == str(FRIDA_MAJOR):
-        ok("frida %s，符合 requirements（16.x）" % version)
+        ok("frida %s, meets requirements (16.x)" % version)
         return version
     if version:
-        bad("当前 frida %s 不匹配（脚本要求 16.x，frida-server 版本必须与电脑端完全一致）" % version)
+        bad("Current frida %s does not match (the script requires 16.x, and frida-server must exactly match the host version)" % version)
 
         if fix:
             if install_frida():
                 version = frida_version()
                 if version and version.split(".")[0] == str(FRIDA_MAJOR):
-                    ok("已修复为 frida %s" % version)
+                    ok("Repaired to frida %s" % version)
                     return version
         return ""
-    bad("没有安装 frida（pip 里找不到）")
+    bad("frida is not installed (not found by pip)")
     if fix:
         if install_frida():
             version = frida_version()
             if version and version.split(".")[0] == str(FRIDA_MAJOR):
-                ok("已安装 frida %s" % version)
+                ok("Installed frida %s" % version)
                 return version
-            bad("装上了但不是 16.x：%s" % (version or "未知"))
+            bad("Installed, but it is not 16.x: %s" % (version or "unknown"))
             return ""
     return ""
 
@@ -205,40 +205,40 @@ def find_adb():
                 found = str(path)
                 break
     if not found:
-        bad("找不到可用的 adb.exe；请安装 Android platform-tools 或 MuMu 自带 adb")
+        bad("Cannot find a usable adb.exe; install Android platform-tools or MuMu bundled adb")
         return ""
     ADB = found
-    ok("adb：%s" % found)
+    ok("adb: %s" % found)
     if "MuMu" in found:
-        warn("当前用的是 MuMu 自带 adb，个别机器会与自带服务端口冲突；有 platform-tools 时优先用它")
+        warn("Currently using MuMu bundled adb; on some machines it can conflict with the bundled service port. Prefer platform-tools when available")
     run([ADB, "start-server"], timeout=60)
     return found
 
 
 def pick_device(fix):
     global SERIAL
-    head("设备连接")
+    head("Device connection")
     out = sh("devices", timeout=30)
     lines = [line for line in out.splitlines()[1:] if "\tdevice" in line]
     if not lines and fix:
         for port in EMULATOR_PORTS:
-            note("尝试 adb connect 127.0.0.1:%s" % port)
+            note("Trying adb connect 127.0.0.1:%s" % port)
             run([ADB, "connect", "127.0.0.1:%s" % port], timeout=15)
         out = sh("devices", timeout=30)
         lines = [line for line in out.splitlines()[1:] if "\tdevice" in line]
     if not lines:
-        bad("没有检测到设备：先启动 MuMu，并在设置里开启「ADB 调试」与「ROOT 权限」")
+        bad("No device detected: start MuMu first, and enable 'ADB debugging' and 'ROOT access' in Settings")
         return False
     serials = [line.split("\t")[0] for line in lines]
     SERIAL = serials[0]
-    ok("设备：%s（共 %d 个：%s）" % (SERIAL, len(serials), ", ".join(serials)))
+    ok("Device: %s (%d total: %s)" % (SERIAL, len(serials), ", ".join(serials)))
     if len(serials) > 1:
-        warn("检测到多个设备，脚本会用第一个 %s；只留一个能避免选错机器" % SERIAL)
+        warn("Multiple devices detected; the script will use the first one, %s. Keeping only one avoids selecting the wrong machine" % SERIAL)
     return True
 
 
 def check_root():
-    head("ROOT 权限")
+    head("ROOT access")
     uid = sh("shell", "id", timeout=20)
     if "uid=0" not in uid:
         sh("root", timeout=25)
@@ -247,50 +247,50 @@ def check_root():
     if "uid=0" not in uid:
         uid = sh("shell", "su -c id", timeout=20)
     if "uid=0" in uid:
-        ok("已获得 root：%s" % uid.split(" ")[0])
+        ok("Obtained root: %s" % uid.split(" ")[0])
         return True
-    bad("设备没有 root：MuMu 设置 → 其他设置 → 开启 ROOT，然后重启模拟器")
+    bad("The device does not have root: MuMu Settings -> Other settings -> enable ROOT, then restart the emulator")
     return False
 
 
 def check_packages():
-    head("Play 商店 / Google One")
+    head("Play Store / Google One")
     have = sh("shell", "pm list packages", timeout=60)
     if PKG_PLAY in have:
-        ok("Play 商店 %s 已安装" % PKG_PLAY)
+        ok("Play Store %s installed" % PKG_PLAY)
     else:
-        bad("缺少 Play 商店 %s：需要带 GMS 的镜像，普通镜像无法登录 Google 账号" % PKG_PLAY)
+        bad("Missing Play Store %s: a GMS image is required; a standard image cannot sign in to a Google account" % PKG_PLAY)
     if PKG_ONE in have:
-        ok("Google One %s 已安装" % PKG_ONE)
+        ok("Google One %s installed" % PKG_ONE)
     else:
         bad(
-            "缺少 Google One %s —— 脚本拉起的就是它，没装会直接失败；"
-            "先在设备 Play 商店里安装「Google One」再跑" % PKG_ONE
+            "Missing Google One %s -- that is what the script launches, and without it this will fail immediately; "
+            "install 'Google One' from the device Play Store first, then run again" % PKG_ONE
         )
         return False
     if sh("shell", "pidof %s" % PKG_PLAY, timeout=20):
-        ok("Play 商店进程在跑")
+        ok("Play Store process is running")
     else:
-        warn("Play 商店当前没在运行；脚本会自动拉起，若失败请手动打开一次")
+        warn("Play Store is not currently running; the script launches it automatically, if that fails, open it manually once")
     return True
 
 
 def check_module():
-    head("Billing 9.1.0 模块")
+    head("Billing 9.1.0 module")
     if not MODULE_APK.is_file():
-        bad("本地模块缺失：%s" % MODULE_APK)
+        bad("Local module is missing: %s" % MODULE_APK)
         return False
     size = MODULE_APK.stat().st_size
     try:
         with zipfile.ZipFile(MODULE_APK) as archive:
             broken = archive.testzip()
         if broken:
-            bad("模块 APK 内部损坏：%s" % broken)
+            bad("Module APK is internally corrupted: %s" % broken)
             return False
     except Exception as exc:  # noqa: BLE001
-        bad("模块 APK 无法解析：%s" % exc)
+        bad("Module APK cannot be parsed: %s" % exc)
         return False
-    ok("modules/module_910.apk 完好（%d 字节）" % size)
+    ok("modules/module_910.apk is intact (%d bytes)" % size)
     return True
 
 
@@ -300,13 +300,13 @@ def device_abi():
 
 
 def prefetch_frida_server(version):
-    head("frida-server（设备端，可选预下载）")
+    head("frida-server (device side, optional pre-download)")
     if not version or not ADB or not SERIAL:
-        warn("跳过：需要 frida 版本与设备连接都正常")
+        warn("Skipping: both the frida version and device connection must be OK")
         return False
     remote = "/data/local/tmp/frida-server-%s" % version
     if sh("shell", "ls %s 2>/dev/null" % remote, timeout=20):
-        ok("设备已有 %s，无需下载" % remote)
+        ok("The device already has %s, no download needed" % remote)
         return True
     abi = device_abi()
     arch = {
@@ -324,38 +324,38 @@ def prefetch_frida_server(version):
     packed = RUNTIME_DIR / ("frida-server-%s.xz" % version)
     raw = RUNTIME_DIR / ("frida-server-%s" % version)
     if not raw.is_file():
-        note("下载 %s" % url)
+        note("Downloading %s" % url)
         try:
             with urllib.request.urlopen(url, timeout=180) as response, open(packed, "wb") as target:
                 target.write(response.read())
             with lzma.open(packed, "rb") as source, open(raw, "wb") as target:
                 target.write(source.read())
             packed.unlink(missing_ok=True)
-            ok("已下载并解压（%d 字节）" % raw.stat().st_size)
+            ok("Downloaded and extracted (%d bytes)" % raw.stat().st_size)
         except Exception as exc:  # noqa: BLE001
-            bad("下载失败：%s（可挂代理后重试，或手动把 frida-server 放到 %s）" % (exc, remote))
+            bad("Download failed: %s (retry through a proxy, or manually put frida-server in %s)" % (exc, remote))
             return False
     code, out, err = run([ADB, "-s", SERIAL, "push", str(raw), remote], timeout=180)
     if code != 0:
-        bad("推送到设备失败：%s" % (err or out))
+        bad("Failed to push to the device: %s" % (err or out))
         return False
     sh("shell", "chmod 755 %s" % remote, timeout=30)
-    ok("已推送 %s（%s / %s）" % (remote, abi, arch))
+    ok("Pushed %s (%s / %s)" % (remote, abi, arch))
     return True
 
 
 def check_dirs():
-    head("工作目录")
+    head("Working directory")
     try:
         REPORT_DIR.mkdir(parents=True, exist_ok=True)
         probe = REPORT_DIR / ".write-probe"
         probe.write_text("ok", encoding="utf-8")
         probe.unlink()
-        ok("状态目录可写：%s" % REPORT_DIR)
+        ok("State directory is writable: %s" % REPORT_DIR)
     except Exception as exc:  # noqa: BLE001
-        bad("工作目录不可写（%s）：请把整个文件夹移到桌面或 D 盘再运行" % exc)
+        bad("Working directory is not writable (%s): move the whole folder to the desktop or D drive and run again" % exc)
         return False
-    ok("程序目录：%s" % BASE)
+    ok("Program directory: %s" % BASE)
     return True
 
 
@@ -368,25 +368,25 @@ def write_env_local(adb_path):
             "rem generated by plan_a_envcheck.py - do not edit (ASCII only on purpose)\n"
             'set "ADB_PATH=%s"\n' % adb_path
         )
-        # newline="\r\n" 让 cmd 拿到标准 CRLF，同时避免文本模式把 \n 翻倍
+        # newline="\r\n" gives cmd standard CRLF and avoids text mode doubling \n
         with open(ENV_LOCAL, "w", encoding="utf-8", newline="\r\n") as handle:
             handle.write(content)
-        ok("已写入 %s（其他 bat 会复用这个 adb 路径）" % ENV_LOCAL.name)
+        ok("Wrote %s (other .bat files will reuse this adb path)" % ENV_LOCAL.name)
     except Exception as exc:  # noqa: BLE001
-        warn("写 _env.local.bat 失败：%s" % exc)
+        warn("Failed to write _env.local.bat: %s" % exc)
 
 
 def check_pip_health():
-    head("pip 可用性")
+    head("pip availability")
     code, out, _err = run([sys.executable, "-m", "pip", "--version"], timeout=120)
     if code == 0:
         ok(out.splitlines()[0])
         return True
-    warn("pip 不可用；frida 装不上时可先修复 pip：%s -m ensurepip --upgrade" % sys.executable)
+    warn("pip is unavailable; if frida installation fails, repair pip first: %s -m ensurepip --upgrade" % sys.executable)
     return False
 
 
-# --------------------------------------------------------------------------- 主流程
+# --------------------------------------------------------------------------- Main flow
 
 def main(argv=None):
     for stream in (sys.stdout, sys.stderr):
@@ -395,14 +395,14 @@ def main(argv=None):
         except (AttributeError, ValueError):
             pass
 
-    parser = argparse.ArgumentParser(description="Plan A 环境自检与修复")
-    parser.add_argument("--fix", action="store_true", help="自动修复能修的项目")
-    parser.add_argument("--prefetch-frida-server", action="store_true", help="预下载并推送 frida-server")
-    parser.add_argument("--skip-device", action="store_true", help="只检查电脑端，不连接设备")
+    parser = argparse.ArgumentParser(description="Plan A environment check and repair")
+    parser.add_argument("--fix", action="store_true", help="Automatically fix anything that can be fixed")
+    parser.add_argument("--prefetch-frida-server", action="store_true", help="Pre-download and push frida-server")
+    parser.add_argument("--skip-device", action="store_true", help="Only check the host computer; do not connect to a device")
     args = parser.parse_args(argv)
 
     print("=" * 64)
-    print("  Plan A 环境自检%s" % ("（自动修复模式）" if args.fix else "（只检查）"))
+    print("  Plan A environment check%s" % (" (automatic repair mode)" if args.fix else " (check only)"))
     print("=" * 64)
 
     check_python()
@@ -414,7 +414,7 @@ def main(argv=None):
     write_env_local(adb_path)
 
     if args.skip_device:
-        warn("已跳过设备检查（--skip-device）")
+        warn("Skipped the device check (--skip-device)")
     elif adb_path and pick_device(args.fix):
         check_root()
         check_packages()
@@ -422,20 +422,20 @@ def main(argv=None):
             prefetch_frida_server(version)
         else:
             if version and not sh("shell", "ls /data/local/tmp/frida-server-%s 2>/dev/null" % version, timeout=20):
-                note("设备还没有 frida-server（首次运行脚本时会自动下载，约十几 MB）")
+                note("The device does not yet have frida-server (it will be downloaded automatically the first time the script runs, about a dozen MB)")
 
     print("\n" + "=" * 64)
     if FAILS:
-        print("  未通过 %d 项：" % len(FAILS))
+        print("  %d check(s) failed:" % len(FAILS))
         for item in FAILS:
             print("   - %s" % item)
-        print("\n  修完上面几项后再跑一次本自检；全部 [OK] 再开始下单。")
+        print("\n  Fix the items above, then run this check again. Start checkout only when everything is [OK].")
         return 1
     if WARNS:
-        print("  通过，但有以下提醒 %d 项：" % len(WARNS))
+        print("  Passed, with %d warning(s):" % len(WARNS))
         for item in WARNS:
             print("   - %s" % item)
-    print("  环境就绪。下一步：先跑 02 只读查询，确认能读到自己账号的 Offer 和订阅。")
+    print("  Environment ready. Next step: run the 02 read-only query first and confirm your account offers and subscriptions can be read.")
     return 0
 
 

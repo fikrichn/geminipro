@@ -1,12 +1,12 @@
-"""setup_env.py —— 一键准备运行环境（Python + frida + adb + 模拟器连接）
+"""setup_env.py -- Prepare the runtime environment in one click (Python + frida + adb + emulator connection)
 
-做四件事：
-  1. 检查 Python 版本
-  2. 安装 frida 16.5.9（脚本注入必需；17.x 移除了 Java bridge，不能用）
-  3. 找 adb：环境变量 → PATH → MuMu 自带 → 都没有就自动下载 platform-tools
-  4. 连接模拟器并跑 pro0.py --check 自检
+It does four things:
+  1. Check the Python version
+  2. Install frida 16.5.9 (required for script injection; 17.x removed the Java bridge and cannot be used)
+  3. Find adb: environment variable -> PATH -> MuMu bundled adb -> download platform-tools automatically if none is found
+  4. Connect to the emulator and run the pro0.py --check self-check
 
-用法：双击 一键安装环境.bat，或 python setup_env.py
+Usage: Double-click One_Click_Environment_Setup.bat, or run python setup_env.py
 """
 import os
 import platform
@@ -51,22 +51,22 @@ def die(msg):
 
 
 def check_python():
-    step("检查 Python")
+    step("Check Python")
     v = sys.version_info
     print(f"   {platform.python_version()}  ({platform.architecture()[0]})")
     if v < (3, 9):
-        die("Python 版本太低，请安装 3.10 或更高：https://www.python.org/downloads/")
-    ok("Python 可用")
+        die("Python version is too low; install 3.10 or newer: https://www.python.org/downloads/")
+    ok("Python available")
 
 
 def install_frida():
-    step("安装 frida 16.5.9（注入必需）")
+    step("Install frida 16.5.9 (required for injection)")
     try:
         import frida
         if frida.__version__.startswith("16."):
-            ok(f"已安装 frida {frida.__version__}")
+            ok(f"frida {frida.__version__} is already installed")
             return
-        warn(f"当前是 frida {frida.__version__}，17.x 不能用，正在降级…")
+        warn(f"Current frida version is {frida.__version__}; 17.x cannot be used, downgrading...")
     except Exception:
         pass
 
@@ -85,14 +85,14 @@ def install_frida():
         import importlib
         import frida
         importlib.reload(frida)
-        ok(f"frida {frida.__version__} 安装完成")
+        ok(f"frida {frida.__version__} installation complete")
     except Exception as e:
-        die(f"frida 安装失败：{e}\n   手动执行：pip install frida==16.5.9")
+        die(f"frida installation failed: {e}\n   Run manually: pip install frida==16.5.9")
 
 
 def download_platform_tools():
     dest = BASE / "platform-tools"
-    print(f"   下载 platform-tools 到 {dest}")
+    print(f"   Downloading platform-tools to {dest}")
     tmp = Path(tempfile.gettempdir()) / "platform-tools.zip"
     with urllib.request.urlopen(PLATFORM_TOOLS_URL, timeout=180) as r, open(tmp, "wb") as f:
         f.write(r.read())
@@ -101,46 +101,46 @@ def download_platform_tools():
     tmp.unlink(missing_ok=True)
     adb = dest / "adb.exe"
     if adb.exists():
-        ok(f"platform-tools 就绪：{adb}")
+        ok(f"platform-tools ready: {adb}")
         return str(adb)
-    die("platform-tools 解压后没找到 adb.exe")
+    die("adb.exe was not found after extracting platform-tools")
 
 
 def find_adb():
-    step("查找 adb")
+    step("Find adb")
     for c in ADB_CANDIDATES:
         if not c:
             continue
         if c in ("adb", "adb.exe"):
             continue
         if Path(c).exists():
-            ok(f"使用 {c}")
+            ok(f"Using {c}")
             return c
     w = shutil.which("adb")
     if w:
-        ok(f"使用 PATH 里的 {w}")
+        ok(f"Using {w} from PATH")
         return w
-    warn("没找到 adb，开始自动下载")
+    warn("adb not found; starting automatic download")
     return download_platform_tools()
 
 
 def connect_emulator(adb):
-    step("连接模拟器")
+    step("Connect to the emulator")
     ports = ["16384", "7555", "16416", "21503", "62001"]
     for p in ports:
         subprocess.run([adb, "connect", f"127.0.0.1:{p}"], capture_output=True, text=True, errors="ignore")
     out = subprocess.run([adb, "devices"], capture_output=True, text=True, errors="ignore").stdout
     devices = [l.split("\t")[0] for l in out.splitlines()[1:] if "\tdevice" in l]
     if not devices:
-        warn("没有连上设备。请确认 MuMu 已启动，并在设置里开启 ADB 调试")
+        warn("No device connected. Make sure MuMu is running and ADB debugging is enabled in Settings")
         print("   " + out.strip().replace("\n", "\n   "))
         return None
-    ok(f"已连接：{', '.join(devices)}")
+    ok(f"Connected: {', '.join(devices)}")
     return devices[0]
 
 
 def run_check(adb, serial):
-    step("运行环境自检（pro0.py --check）")
+    step("Run the environment check (pro0.py --check)")
     env = dict(os.environ)
     env["ADB_PATH"] = adb
     env["PYTHONIOENCODING"] = "utf-8"
@@ -152,7 +152,7 @@ def run_check(adb, serial):
 
 def main():
     print("=" * 60)
-    print("  Google Ultra / Pro 一键下单 · 环境安装")
+    print("  Google Ultra / Pro one-click checkout  -  environment setup")
     print("=" * 60)
     check_python()
     install_frida()
@@ -163,12 +163,12 @@ def main():
         good = run_check(adb, serial)
         print("\n" + "=" * 60)
         if good:
-            print("  ✅ 环境就绪，可以双击「21_Pro_免费18个月_一步到位.bat」开始下单")
+            print("  ✅ Environment ready. Double-click Activate_Pro_Trial_Stacking.bat to start checkout.")
         else:
-            print("  ⚠️  自检未全绿，看上面的提示处理（多半是 Play 商店没起来）")
+            print("  ⚠️  The check is not fully green; follow the instructions above (most likely Play Store has not started)")
         print("=" * 60)
     else:
-        print("\n装好 MuMu 并开启 ADB 调试后，再运行一次本脚本。")
+        print("\nAfter installing MuMu and enabling ADB debugging, run this script again.")
 
 
 if __name__ == "__main__":

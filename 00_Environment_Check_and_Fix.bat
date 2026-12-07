@@ -33,6 +33,6 @@ echo.
 %PY% "pro_trials.py" --env --fix
 echo.
 echo ------------------------------------------------------------
-echo   If it says "environment OK", run 开通Pro试用叠加.bat
+echo   If it says "environment OK", run Activate_Pro_Trial_Stacking.bat
 echo ------------------------------------------------------------
 pause
